@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz App</title>
+    <style>
+        body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; background-color: #f0f0f0; }
+        .container { background-color: white; padding: 2rem; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); width: 100%; max-width: 600px; }
+        h1, h2 { text-align: center; }
+        .hidden { display: none; }
+        button { cursor: pointer; padding: 0.5rem 1rem; border: none; border-radius: 5px; background-color: #007bff; color: white; font-size: 1rem; margin-top: 1rem; }
+        button:hover { background-color: #0056b3; }
+        .admin-login, .quiz-container, .results-container, .admin-panel { margin-top: 2rem; }
+        #question-form input[type="text"], #question-form textarea { width: 100%; padding: 0.5rem; margin-bottom: 0.5rem; border: 1px solid #ccc; border-radius: 5px; }
+        .options-container { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; }
+        .option-item { display: flex; align-items: center; }
+        .option-item input[type="text"] { flex-grow: 1; }
+        .option-item input[type="radio"] { margin-right: 0.5rem; }
+        #questions-list li { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem; border-bottom: 1px solid #eee; }
+        #questions-list button { background-color: #dc3545; font-size: 0.8rem; padding: 0.2rem 0.5rem; }
+        #quiz-question { font-size: 1.2rem; margin-bottom: 1rem; }
+        #quiz-options { list-style-type: none; padding: 0; }
+        #quiz-options li { margin-bottom: 0.5rem; }
+        #quiz-options label { display: block; padding: 0.5rem; border: 1px solid #ccc; border-radius: 5px; cursor: pointer; }
+        #quiz-options label:hover { background-color: #f0f0f0; }
+        #timer { text-align: center; font-size: 1.2rem; margin-bottom: 1rem; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Admin Login -->
+        <div id="admin-login-container">
+            <h2>Admin Login</h2>
+            <form id="admin-login-form">
+                <input type="password" id="password" placeholder="Enter password" required>
+                <button type="submit">Login</button>
+            </form>
+             <button id="user-mode-btn">Switch to User Mode</button>
+        </div>
+
+        <!-- Admin Panel -->
+        <div id="admin-panel" class="hidden">
+            <h2>Admin Panel</h2>
+            <form id="question-form">
+                <input type="hidden" id="question-id">
+                <textarea id="question-text" placeholder="Question" required></textarea>
+                <div id="options-container">
+                    <!-- Options will be dynamically added here -->
+                </div>
+                <button type="button" id="add-option-btn">Add Option</button>
+                <label>Correct Answer:</label>
+                <select id="correct-answer-select"></select>
+                <button type="submit">Save Question</button>
+            </form>
+            <h3>Questions</h3>
+            <ul id="questions-list"></ul>
+            <button id="logout-btn">Logout</button>
+        </div>
+
+        <!-- Quiz Container -->
+        <div id="quiz-container" class="hidden">
+            <div id="timer"></div>
+            <h2 id="quiz-question"></h2>
+            <ul id="quiz-options"></ul>
+            <button id="next-question-btn">Next</button>
+        </div>
+
+        <!-- Results Container -->
+        <div id="results-container" class="hidden">
+            <h2>Quiz Results</h2>
+            <p>You scored <span id="score"></span> out of <span id="total-questions"></span>.</p>
+            <button id="restart-quiz-btn">Restart Quiz</button>
+             <button id="admin-mode-btn">Switch to Admin Mode</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const adminLoginContainer = document.getElementById('admin-login-container');
+            const adminPanel = document.getElementById('admin-panel');
+            const quizContainer = document.getElementById('quiz-container');
+            const resultsContainer = document.getElementById('results-container');
+            const adminLoginForm = document.getElementById('admin-login-form');
+            const passwordInput = document.getElementById('password');
+            const userModeBtn = document.getElementById('user-mode-btn');
+            const adminModeBtn = document.getElementById('admin-mode-btn');
+            const logoutBtn = document.getElementById('logout-btn');
+
+            const questionForm = document.getElementById('question-form');
+            const questionIdInput = document.getElementById('question-id');
+            const questionTextInput = document.getElementById('question-text');
+            const optionsContainer = document.getElementById('options-container');
+            const addOptionBtn = document.getElementById('add-option-btn');
+            const correctAnswerSelect = document.getElementById('correct-answer-select');
+            const questionsList = document.getElementById('questions-list');
+
+            const ADMIN_PASSWORD = 'admin123';
+            let questions = JSON.parse(localStorage.getItem('questions')) || [];
+            let editMode = false;
+
+            // --- ROUTING ---
+            function showView(view) {
+                adminLoginContainer.classList.add('hidden');
+                adminPanel.classList.add('hidden');
+                quizContainer.classList.add('hidden');
+                resultsContainer.classList.add('hidden');
+                view.classList.remove('hidden');
+            }
+
+            // --- ADMIN ---
+            adminLoginForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (passwordInput.value === ADMIN_PASSWORD) {
+                    showView(adminPanel);
+                    renderQuestionsList();
+                } else {
+                    alert('Incorrect password!');
+                }
+                passwordInput.value = '';
+            });
+
+            userModeBtn.addEventListener('click', () => {
+                startQuiz();
+            });
+
+            adminModeBtn.addEventListener('click', () => {
+                showView(adminLoginContainer);
+            });
+
+            logoutBtn.addEventListener('click', () => {
+                showView(adminLoginContainer);
+            });
+
+
+            function renderQuestionsList() {
+                questionsList.innerHTML = '';
+                questions.forEach((q, index) => {
+                    const li = document.createElement('li');
+                    li.textContent = `${index + 1}. ${q.text}`;
+
+                    const editBtn = document.createElement('button');
+                    editBtn.textContent = 'Edit';
+                    editBtn.onclick = () => editQuestion(index);
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.textContent = 'Delete';
+                    deleteBtn.onclick = () => deleteQuestion(index);
+
+                    const controls = document.createElement('div');
+                    controls.appendChild(editBtn);
+                    controls.appendChild(deleteBtn);
+                    li.appendChild(controls);
+
+                    questionsList.appendChild(li);
+                });
+            }
+
+            function saveQuestions() {
+                localStorage.setItem('questions', JSON.stringify(questions));
+            }
+
+            addOptionBtn.addEventListener('click', () => {
+                const optionIndex = optionsContainer.children.length;
+                const optionItem = createOptionInput(optionIndex, '');
+                optionsContainer.appendChild(optionItem);
+                updateCorrectAnswerSelect();
+            });
+
+            function createOptionInput(index, value) {
+                const optionItem = document.createElement('div');
+                optionItem.classList.add('option-item');
+                optionItem.innerHTML = `
+                    <input type="text" placeholder="Option ${index + 1}" value="${value}" required>
+                `;
+                return optionItem;
+            }
+
+            function updateCorrectAnswerSelect() {
+                const numOptions = optionsContainer.children.length;
+                correctAnswerSelect.innerHTML = '';
+                 for (let i = 0; i < numOptions; i++) {
+                    const option = document.createElement('option');
+                    option.value = i;
+                    option.textContent = `Option ${i + 1}`;
+                    correctAnswerSelect.appendChild(option);
+                }
+            }
+
+            questionForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const questionText = questionTextInput.value;
+                const options = Array.from(optionsContainer.children).map(child => child.querySelector('input').value);
+                const correctAnswer = parseInt(correctAnswerSelect.value);
+
+                const question = { text: questionText, options, correctAnswer };
+
+                const id = questionIdInput.value;
+                if (id) {
+                    questions[parseInt(id)] = question;
+                } else {
+                    questions.push(question);
+                }
+
+                saveQuestions();
+                renderQuestionsList();
+                resetForm();
+            });
+
+            function editQuestion(index) {
+                const question = questions[index];
+                questionIdInput.value = index;
+                questionTextInput.value = question.text;
+
+                optionsContainer.innerHTML = '';
+                question.options.forEach((opt, i) => {
+                     const optionItem = createOptionInput(i, opt);
+                     optionsContainer.appendChild(optionItem);
+                });
+
+                updateCorrectAnswerSelect();
+                correctAnswerSelect.value = question.correctAnswer;
+            }
+
+            function deleteQuestion(index) {
+                if (confirm('Are you sure you want to delete this question?')) {
+                    questions.splice(index, 1);
+                    saveQuestions();
+                    renderQuestionsList();
+                }
+            }
+
+            function resetForm() {
+                questionForm.reset();
+                questionIdInput.value = '';
+                optionsContainer.innerHTML = '';
+                correctAnswerSelect.innerHTML = '';
+                addDefaultOptions();
+            }
+
+            function addDefaultOptions() {
+                for(let i=0; i<4; i++){
+                    addOptionBtn.click();
+                }
+            }
+
+            // --- QUIZ ---
+            const quizQuestion = document.getElementById('quiz-question');
+            const quizOptions = document.getElementById('quiz-options');
+            const nextQuestionBtn = document.getElementById('next-question-btn');
+            const timerEl = document.getElementById('timer');
+            const scoreEl = document.getElementById('score');
+            const totalQuestionsEl = document.getElementById('total-questions');
+            const restartQuizBtn = document.getElementById('restart-quiz-btn');
+
+            let currentQuestionIndex = 0;
+            let score = 0;
+            let timer;
+            let timeLeft = 15; // 15 seconds per question
+
+            function startQuiz() {
+                if(questions.length === 0) {
+                    alert("No questions available! Please add some questions in the admin panel.");
+                    showView(adminLoginContainer);
+                    return;
+                }
+                currentQuestionIndex = 0;
+                score = 0;
+                showView(quizContainer);
+                loadQuestion();
+            }
+
+            function loadQuestion() {
+                if (currentQuestionIndex >= questions.length) {
+                    endQuiz();
+                    return;
+                }
+
+                const q = questions[currentQuestionIndex];
+                quizQuestion.textContent = q.text;
+                quizOptions.innerHTML = '';
+                q.options.forEach((option, index) => {
+                    const li = document.createElement('li');
+                    li.innerHTML = `<label><input type="radio" name="option" value="${index}"> ${option}</label>`;
+                    quizOptions.appendChild(li);
+                });
+
+                resetTimer();
+                startTimer();
+            }
+
+            function startTimer() {
+                timeLeft = 15;
+                timerEl.textContent = `Time left: ${timeLeft}`;
+                timer = setInterval(() => {
+                    timeLeft--;
+                    timerEl.textContent = `Time left: ${timeLeft}`;
+                    if (timeLeft <= 0) {
+                        clearInterval(timer);
+                        handleNextQuestion();
+                    }
+                }, 1000);
+            }
+
+            function resetTimer() {
+                clearInterval(timer);
+            }
+
+            function handleNextQuestion() {
+                 const selectedOption = document.querySelector('input[name="option"]:checked');
+                if (selectedOption) {
+                    const answer = parseInt(selectedOption.value);
+                    if (answer === questions[currentQuestionIndex].correctAnswer) {
+                        score++;
+                    }
+                }
+                currentQuestionIndex++;
+                loadQuestion();
+            }
+
+            nextQuestionBtn.addEventListener('click', handleNextQuestion);
+
+            function endQuiz() {
+                resetTimer();
+                scoreEl.textContent = score;
+                totalQuestionsEl.textContent = questions.length;
+                showView(resultsContainer);
+            }
+
+            restartQuizBtn.addEventListener('click', startQuiz);
+
+            // Initial setup
+            addDefaultOptions();
+            showView(adminLoginContainer); // Or quizContainer if you want to default to the quiz
+        });
+    </script>
+
+</body>
+</html>
